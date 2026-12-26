@@ -39,7 +39,7 @@ export default function AppShell({ allow, children }) {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-3">
           <span className="font-semibold">Materials Portal</span>
-          <nav className="flex gap-1 text-sm">
+          <nav className="flex flex-wrap gap-1 text-sm">
             {NAV.filter((n) => n.roles.includes(profile.role)).map((n) => (
               <Link
                 key={n.href}

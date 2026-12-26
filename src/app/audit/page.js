@@ -11,11 +11,16 @@ const show = (v) => (v === null || v === undefined || v === '' ? '(empty)' : Str
 function describe(r) {
   const n = r.new_data || {};
   const o = r.old_data || {};
-  if (r.action === 'insert') return `Account created: ${n.full_name} (${n.email})`;
+  const who = n.full_name || n.name || r.table_name;
+  if (r.action === 'insert') {
+    return r.table_name === 'profiles'
+      ? `Account created: ${n.full_name} (${n.email})`
+      : `Created in ${r.table_name}: ${who}`;
+  }
   const changes = Object.keys(n)
     .filter((k) => k !== 'updated_at' && JSON.stringify(n[k]) !== JSON.stringify(o[k]))
     .map((k) => `${k}: ${show(o[k])} → ${show(n[k])}`);
-  return `${n.full_name}: ${changes.join('; ') || 'no visible change'}`;
+  return `${who}: ${changes.join('; ') || 'no visible change'}`;
 }
 
 function when(t) {

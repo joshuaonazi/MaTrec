@@ -5,13 +5,14 @@ import AppShell from '@/components/AppShell';
 import { useAuth } from '@/components/AuthProvider';
 import { supabase } from '@/lib/supabase';
 import { ROLES, ROLE_LABEL, PERSON_LABEL } from '@/lib/roles';
-import { inputCls, btnCls } from '@/components/ui';
+import { Field, inputCls, btnCls } from '@/components/ui';
 
 function toDraft(p) {
   return {
     role: p.role,
     status: p.status,
     person_type: p.person_type,
+    team_id: p.team_id || '',
     sponsor_id: p.sponsor_id || '',
     id_reference: p.id_reference || '',
     access_end_date: p.access_end_date || '',
@@ -19,16 +20,7 @@ function toDraft(p) {
   };
 }
 
-function Field({ label, children }) {
-  return (
-    <label className="block text-sm">
-      <span className="mb-1 block text-slate-500">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function PersonCard({ p, me, sponsors, onSaved }) {
+function PersonCard({ p, me, people, teams, onSaved }) {
   const isMe = p.id === me.id;
   const iAmOwner = me.role === 'owner';
   const locked = p.role === 'owner' && !iAmOwner;
@@ -39,6 +31,11 @@ function PersonCard({ p, me, sponsors, onSaved }) {
   useEffect(() => {
     setD(toDraft(p));
   }, [p]);
+
+  const sponsors = people.filter((x) => x.role === 'technician' && x.status === 'active');
+  const current = people.find((x) => x.id === d.sponsor_id);
+  const sponsorOptions =
+    current && !sponsors.some((x) => x.id === current.id) ? [...sponsors, current] : sponsors;
 
   const dirty = JSON.stringify(d) !== JSON.stringify(toDraft(p));
   const set = (k) => (e) => {
@@ -57,6 +54,7 @@ function PersonCard({ p, me, sponsors, onSaved }) {
       role: d.role,
       status: d.status,
       person_type: d.person_type,
+      team_id: d.team_id || null,
       sponsor_id: d.role === 'helper' ? d.sponsor_id || null : null,
       id_reference: d.id_reference.trim() || null,
       access_end_date: d.access_end_date || null,
@@ -106,6 +104,14 @@ function PersonCard({ p, me, sponsors, onSaved }) {
             ))}
           </select>
         </Field>
+        <Field label="Team">
+          <select className={inputCls} value={d.team_id} onChange={set('team_id')} disabled={locked}>
+            <option value="">No team</option>
+            {teams.map((t) => (
+              <option key={t.id} value={t.id}>{t.name}</option>
+            ))}
+          </select>
+        </Field>
         <Field label="ID reference">
           <input className={inputCls} value={d.id_reference} onChange={set('id_reference')} disabled={locked} />
         </Field>
@@ -116,8 +122,10 @@ function PersonCard({ p, me, sponsors, onSaved }) {
           <Field label="Sponsor technician">
             <select className={inputCls} value={d.sponsor_id} onChange={set('sponsor_id')} disabled={locked}>
               <option value="">Choose…</option>
-              {sponsors.map((s) => (
-                <option key={s.id} value={s.id}>{s.full_name}</option>
+              {sponsorOptions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.full_name}{s.role !== 'technician' ? ' (not a technician now)' : ''}
+                </option>
               ))}
             </select>
           </Field>
@@ -145,16 +153,18 @@ function PersonCard({ p, me, sponsors, onSaved }) {
 function UsersBody() {
   const { profile: me } = useAuth();
   const [people, setPeople] = useState([]);
+  const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .order('created_at', { ascending: true });
-    if (error) setError(error.message);
-    else setPeople(data);
+    const [pp, tt] = await Promise.all([
+      supabase.from('profiles').select('*').order('created_at', { ascending: true }),
+      supabase.from('teams').select('id, name').eq('is_active', true).order('name'),
+    ]);
+    if (pp.error) setError(pp.error.message);
+    else setPeople(pp.data);
+    if (!tt.error) setTeams(tt.data);
     setLoading(false);
   }, []);
 
@@ -168,7 +178,6 @@ function UsersBody() {
   const sorted = [...people].sort(
     (a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1)
   );
-  const sponsors = people.filter((p) => p.role === 'technician' && p.status === 'active');
   const pending = people.filter((p) => p.status === 'pending').length;
 
   return (
@@ -180,7 +189,7 @@ function UsersBody() {
         </p>
       </div>
       {sorted.map((p) => (
-        <PersonCard key={p.id} p={p} me={me} sponsors={sponsors} onSaved={load} />
+        <PersonCard key={p.id} p={p} me={me} people={people} teams={teams} onSaved={load} />
       ))}
     </div>
   );
