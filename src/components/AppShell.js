@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
+import Avatar from '@/components/Avatar';
 import { Spinner, btnGhostCls } from '@/components/ui';
 import { ROLE_LABEL, NAV, accessState } from '@/lib/roles';
 
@@ -33,6 +34,7 @@ export default function AppShell({ allow, children }) {
   if (state !== 'active') return <Spinner />;
 
   const allowed = !allow || allow.includes(profile.role);
+  const email = session.user && session.user.email;
 
   return (
     <div className="min-h-screen">
@@ -56,12 +58,25 @@ export default function AppShell({ allow, children }) {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm">
-            <span className="text-slate-600">
-              {profile.full_name}
-              <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs">
-                {ROLE_LABEL[profile.role]}
+            <Link
+              href="/profile"
+              title="My profile"
+              className={
+                'flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-slate-50 ' +
+                (pathname === '/profile' ? 'bg-blue-50' : '')
+              }
+            >
+              <Avatar path={profile.avatar_path} name={profile.full_name} size={36} />
+              <span className="leading-tight">
+                <span className="block text-slate-800">
+                  {profile.full_name}
+                  <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                    {ROLE_LABEL[profile.role]}
+                  </span>
+                </span>
+                <span className="block text-xs text-slate-500">{email}</span>
               </span>
-            </span>
+            </Link>
             <button onClick={signOut} className={btnGhostCls}>Sign out</button>
           </div>
         </div>
