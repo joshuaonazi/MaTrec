@@ -15,6 +15,8 @@ const STORE = ['owner', 'admin', 'storekeeper', 'supervisor'];
 
 export const NAV = [
   { href: '/home', label: 'Home', roles: ROLES },
+  { href: '/requests', label: 'My requests', roles: ['technician', 'helper'] },
+  { href: '/approvals', label: 'Approvals', roles: STORE },
   { href: '/stock', label: 'Stock', roles: STORE },
   { href: '/stock/documents', label: 'Documents', roles: STORE },
   { href: '/materials', label: 'Materials', roles: STORE },
