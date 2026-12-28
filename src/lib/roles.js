@@ -12,11 +12,17 @@ export const ROLE_LABEL = {
 export const PERSON_LABEL = { staff: 'Staff', trainee: 'Trainee', freelancer: 'Freelancer' };
 
 const STORE = ['owner', 'admin', 'storekeeper', 'supervisor'];
+const FIELD = ['technician', 'helper'];
 
 export const NAV = [
   { href: '/home', label: 'Home', roles: ROLES },
-  { href: '/requests', label: 'My requests', roles: ['technician', 'helper'] },
+  { href: '/requests', label: 'My requests', roles: FIELD },
+  { href: '/custody', label: 'My custody', roles: FIELD },
+  { href: '/report', label: 'Daily report', roles: FIELD },
+  { href: '/returns', label: 'Returns', roles: FIELD },
   { href: '/approvals', label: 'Approvals', roles: STORE },
+  { href: '/approvals/returns', label: 'Return approvals', roles: STORE },
+  { href: '/usage', label: 'Usage reports', roles: STORE },
   { href: '/stock', label: 'Stock', roles: STORE },
   { href: '/stock/documents', label: 'Documents', roles: STORE },
   { href: '/materials', label: 'Materials', roles: STORE },
