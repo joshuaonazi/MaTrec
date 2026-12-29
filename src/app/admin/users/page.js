@@ -2,10 +2,18 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
+import Avatar from '@/components/Avatar';
 import { useAuth } from '@/components/AuthProvider';
 import { supabase } from '@/lib/supabase';
 import { ROLES, ROLE_LABEL, PERSON_LABEL } from '@/lib/roles';
 import { Field, inputCls, btnCls } from '@/components/ui';
+
+const REG_LABEL = {
+  technician: 'a Technician',
+  freelancer: 'a Freelancer',
+  trainee: 'a Trainee or helper',
+  other: 'another role',
+};
 
 function toDraft(p) {
   return {
@@ -14,13 +22,20 @@ function toDraft(p) {
     person_type: p.person_type,
     team_id: p.team_id || '',
     sponsor_id: p.sponsor_id || '',
+    works_under_id: p.works_under_id || '',
+    supervisor_id: p.supervisor_id || '',
     id_reference: p.id_reference || '',
     access_end_date: p.access_end_date || '',
     can_export: p.can_export,
   };
 }
 
-function PersonCard({ p, me, people, teams, onSaved }) {
+function withCurrent(options, people, id) {
+  const cur = people.find((x) => x.id === id);
+  return cur && !options.some((x) => x.id === cur.id) ? [...options, cur] : options;
+}
+
+function PersonCard({ p, me, people, teams, reg, onSaved }) {
   const isMe = p.id === me.id;
   const iAmOwner = me.role === 'owner';
   const locked = p.role === 'owner' && !iAmOwner;
@@ -33,9 +48,21 @@ function PersonCard({ p, me, people, teams, onSaved }) {
   }, [p]);
 
   const sponsors = people.filter((x) => x.role === 'technician' && x.status === 'active');
-  const current = people.find((x) => x.id === d.sponsor_id);
-  const sponsorOptions =
-    current && !sponsors.some((x) => x.id === current.id) ? [...sponsors, current] : sponsors;
+  const sponsorOptions = withCurrent(sponsors, people, d.sponsor_id);
+
+  const underOptions = withCurrent(
+    people.filter((x) => x.role === 'technician' && x.status === 'active' && x.id !== p.id),
+    people,
+    d.works_under_id
+  );
+  const supervisorOptions = withCurrent(
+    people.filter(
+      (x) => ['supervisor', 'admin', 'owner'].includes(x.role) && x.status === 'active' && x.id !== p.id
+    ),
+    people,
+    d.supervisor_id
+  );
+  const showUnder = d.person_type !== 'staff' || !!d.works_under_id;
 
   const dirty = JSON.stringify(d) !== JSON.stringify(toDraft(p));
   const set = (k) => (e) => {
@@ -56,6 +83,8 @@ function PersonCard({ p, me, people, teams, onSaved }) {
       person_type: d.person_type,
       team_id: d.team_id || null,
       sponsor_id: d.role === 'helper' ? d.sponsor_id || null : null,
+      works_under_id: d.works_under_id || null,
+      supervisor_id: d.supervisor_id || null,
       id_reference: d.id_reference.trim() || null,
       access_end_date: d.access_end_date || null,
     };
@@ -71,16 +100,26 @@ function PersonCard({ p, me, people, teams, onSaved }) {
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-medium">{p.full_name}</span>
-        <span className="text-sm text-slate-500">{p.email}</span>
-        {isMe && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs">You</span>}
-        {p.status === 'pending' && (
-          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">
-            Waiting for approval
-          </span>
-        )}
+      <div className="flex flex-wrap items-center gap-3">
+        <Avatar path={p.avatar_path} name={p.full_name} size={40} />
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="font-medium">{p.full_name}</span>
+          <span className="text-sm text-slate-500">{p.email}</span>
+          {isMe && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs">You</span>}
+          {p.status === 'pending' && (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">
+              Waiting for approval
+            </span>
+          )}
+        </div>
       </div>
+
+      {reg && (
+        <div className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">
+          At sign-up they said they are {REG_LABEL[reg.requested_type] || reg.requested_type}
+          {reg.works_under_name ? `, working under the Praxedo account of "${reg.works_under_name}"` : ''}.
+        </div>
+      )}
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Role">
@@ -119,7 +158,7 @@ function PersonCard({ p, me, people, teams, onSaved }) {
           <input className={inputCls} type="date" value={d.access_end_date} onChange={set('access_end_date')} disabled={locked} />
         </Field>
         {d.role === 'helper' && (
-          <Field label="Sponsor technician">
+          <Field label="Sponsor technician" hint="Materials a helper takes are held by the sponsor.">
             <select className={inputCls} value={d.sponsor_id} onChange={set('sponsor_id')} disabled={locked}>
               <option value="">Choose…</option>
               {sponsorOptions.map((s) => (
@@ -130,6 +169,28 @@ function PersonCard({ p, me, people, teams, onSaved }) {
             </select>
           </Field>
         )}
+        {showUnder && (
+          <Field label="Works under Praxedo account of" hint="The technician whose Praxedo account they use. Co-accountable.">
+            <select className={inputCls} value={d.works_under_id} onChange={set('works_under_id')} disabled={locked}>
+              <option value="">Nobody (own account)</option>
+              {underOptions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.full_name}{s.role !== 'technician' ? ' (not a technician now)' : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label="Supervisor" hint="Flagged on variances later.">
+          <select className={inputCls} value={d.supervisor_id} onChange={set('supervisor_id')} disabled={locked}>
+            <option value="">No supervisor</option>
+            {supervisorOptions.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.full_name} ({ROLE_LABEL[s.role]})
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="Can download Excel exports">
           <label className="flex items-center gap-2 py-2">
             <input type="checkbox" checked={d.can_export} onChange={set('can_export')} disabled={!iAmOwner} />
@@ -154,17 +215,20 @@ function UsersBody() {
   const { profile: me } = useAuth();
   const [people, setPeople] = useState([]);
   const [teams, setTeams] = useState([]);
+  const [regs, setRegs] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    const [pp, tt] = await Promise.all([
+    const [pp, tt, rr] = await Promise.all([
       supabase.from('profiles').select('*').order('created_at', { ascending: true }),
       supabase.from('teams').select('id, name').eq('is_active', true).order('name'),
+      supabase.from('registration_info').select('*'),
     ]);
     if (pp.error) setError(pp.error.message);
     else setPeople(pp.data);
     if (!tt.error) setTeams(tt.data);
+    if (!rr.error) setRegs(Object.fromEntries((rr.data || []).map((r) => [r.user_id, r])));
     setLoading(false);
   }, []);
 
@@ -189,7 +253,7 @@ function UsersBody() {
         </p>
       </div>
       {sorted.map((p) => (
-        <PersonCard key={p.id} p={p} me={me} people={people} teams={teams} onSaved={load} />
+        <PersonCard key={p.id} p={p} me={me} people={people} teams={teams} reg={regs[p.id]} onSaved={load} />
       ))}
     </div>
   );

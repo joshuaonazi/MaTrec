@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import AppShell from '@/components/AppShell';
+import { useAuth } from '@/components/AuthProvider';
 import RequestCard from '@/components/RequestCard';
 import { btnCls, btnGhostCls, inputCls, Spinner, friendlyError } from '@/components/ui';
 import { db, loadBundle, todayLagos } from '@/lib/requestUi';
@@ -80,6 +81,8 @@ function Actions({ r, onDone }) {
 }
 
 function Content() {
+  const { session } = useAuth();
+  const uid = session.user.id;
   const [bundle, setBundle] = useState(null);
   const [filter, setFilter] = useState('all');
   const [err, setErr] = useState('');
@@ -129,18 +132,25 @@ function Content() {
       )}
       <div className="space-y-3">
         {bundle &&
-          bundle.requests.map((r) => (
-            <RequestCard
-              key={r.id}
-              r={r}
-              lines={bundle.lines[r.id]}
-              events={bundle.events[r.id]}
-              names={bundle.names}
-              mats={bundle.mats}
-            >
-              <Actions r={r} onDone={load} />
-            </RequestCard>
-          ))}
+          bundle.requests.map((r) => {
+            const mine = r.requested_by === uid || r.technician_id === uid;
+            return (
+              <RequestCard
+                key={r.id}
+                r={r}
+                lines={bundle.lines[r.id]}
+                events={bundle.events[r.id]}
+                names={bundle.names}
+                mats={bundle.mats}
+              >
+                {mine ? (
+                  <Actions r={r} onDone={load} />
+                ) : (
+                  <div className="text-xs text-amber-700">Made under your Praxedo account.</div>
+                )}
+              </RequestCard>
+            );
+          })}
       </div>
     </div>
   );

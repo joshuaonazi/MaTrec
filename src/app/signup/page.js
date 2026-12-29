@@ -13,8 +13,12 @@ export default function Signup() {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [show, setShow] = useState(false);
+  const [kind, setKind] = useState('technician');
+  const [wuName, setWuName] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const needsWu = kind === 'freelancer' || kind === 'trainee';
 
   async function submit(e) {
     e.preventDefault();
@@ -27,8 +31,12 @@ export default function Signup() {
       setError('The two passwords do not match. Please type them again.');
       return;
     }
+    if (needsWu && !wuName.trim()) {
+      setError('Please type the name of the technician whose Praxedo account you work under.');
+      return;
+    }
     setBusy(true);
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: { data: { full_name: name.trim() } },
@@ -37,6 +45,16 @@ export default function Signup() {
       setError(error.message);
       setBusy(false);
       return;
+    }
+    if (data && data.session) {
+      try {
+        await supabase.rpc('submit_registration_info', {
+          p_type: kind,
+          p_works_under_name: needsWu ? wuName : null,
+        });
+      } catch {
+        // not critical: the admin can still set everything in People
+      }
     }
     router.replace('/');
   }
@@ -53,6 +71,30 @@ export default function Signup() {
         </p>
         <input className={inputCls} placeholder="Full name" value={name} onChange={(e) => setName(e.target.value)} required />
         <input className={inputCls} type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+
+        <label className="block text-sm">
+          <span className="mb-1 block text-slate-500">I am a</span>
+          <select className={inputCls} value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="technician">Technician</option>
+            <option value="freelancer">Freelancer</option>
+            <option value="trainee">Trainee or helper</option>
+            <option value="other">Other (store, supervisor, admin…)</option>
+          </select>
+        </label>
+        {needsWu && (
+          <label className="block text-sm">
+            <span className="mb-1 block text-slate-500">
+              Name of the technician whose Praxedo account you work under
+            </span>
+            <input
+              className={inputCls}
+              placeholder="Technician's full name"
+              value={wuName}
+              onChange={(e) => setWuName(e.target.value)}
+            />
+          </label>
+        )}
+
         <input className={inputCls} type={type} placeholder="Password (at least 6 characters)" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} required />
         <input className={inputCls} type={type} placeholder="Confirm password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
         {mismatch && <p className="text-sm text-amber-600">Passwords do not match yet.</p>}

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
+import { useAuth } from '@/components/AuthProvider';
 import QtyInput from '@/components/QtyInput';
 import { Field, inputCls, btnCls, btnGhostCls, Spinner, friendlyError } from '@/components/ui';
 import { db, todayLagos, addDays, lineQty, splitQty, fmtDay, refOf } from '@/lib/requestUi';
@@ -13,8 +14,11 @@ const blank = () => ({ key: ++keySeq, material_id: '', packs: '', loose: '' });
 
 function Form() {
   const router = useRouter();
+  const { session, profile } = useAuth();
+  const uid = session.user.id;
   const [ready, setReady] = useState(false);
   const [mats, setMats] = useState([]);
+  const [techs, setTechs] = useState([]);
   const [maxDays, setMaxDays] = useState(7);
   const [mode, setMode] = useState('new'); // new | topup | edit
   const [ref, setRef] = useState(null);
@@ -22,6 +26,7 @@ function Form() {
   const [end, setEnd] = useState('');
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
+  const [wu, setWu] = useState(profile.works_under_id || '');
   const [lines, setLines] = useState([blank()]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -32,17 +37,19 @@ function Form() {
         const sp = new URLSearchParams(window.location.search);
         const topup = sp.get('topup');
         const edit = sp.get('edit');
-        const [m, s] = await Promise.all([
+        const [m, s, t] = await Promise.all([
           db
             .from('materials')
             .select('id, name, code, base_unit, pack_name, pack_size, is_active')
             .eq('is_active', true)
             .order('name'),
           db.from('settings').select('max_holding_days').maybeSingle(),
+          db.from('technician_names').select('id, full_name').order('full_name'),
         ]);
         if (m.error) throw m.error;
         const list = m.data || [];
         setMats(list);
+        setTechs(t.data || []);
         const max = (s.data && s.data.max_holding_days) || 7;
         setMaxDays(max);
         setEnd(addDays(todayLagos(), Math.min(7, max) - 1));
@@ -52,6 +59,7 @@ function Form() {
           const { data: r, error } = await db.from('material_requests').select('*').eq('id', refId).single();
           if (error) throw error;
           setRef(r);
+          setWu(r.worked_under_id || '');
           if (edit) {
             const { data: ls } = await db.from('material_request_lines').select('*').eq('request_id', edit);
             const byId = Object.fromEntries(list.map((x) => [x.id, x]));
@@ -105,6 +113,9 @@ function Form() {
         p_note: note || null,
         p_reason: reason,
       });
+      if (!res.error && wu !== (ref.worked_under_id || '')) {
+        res = await db.rpc('set_request_worked_under', { p_request: ref.id, p_user: wu || null });
+      }
     } else {
       res = await db.rpc('create_material_request', {
         p_lines: payload,
@@ -113,6 +124,9 @@ function Form() {
         p_note: note || null,
         p_parent: mode === 'topup' ? ref.id : null,
       });
+      if (!res.error && res.data && wu !== (profile.works_under_id || '')) {
+        res = await db.rpc('set_request_worked_under', { p_request: res.data, p_user: wu || null });
+      }
     }
     setBusy(false);
     if (res.error) return setErr(friendlyError(res.error));
@@ -166,6 +180,22 @@ function Form() {
           </Field>
         </div>
       )}
+
+      <Field
+        label="Praxedo account used"
+        hint="Choose a technician only if you will work under that technician's Praxedo account. They will see this request."
+      >
+        <select className={inputCls} value={wu} onChange={(e) => setWu(e.target.value)}>
+          <option value="">My own account</option>
+          {techs
+            .filter((t) => t.id !== uid)
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.full_name}
+              </option>
+            ))}
+        </select>
+      </Field>
 
       <div className="space-y-3">
         <div className="text-sm font-medium text-slate-700">Materials</div>

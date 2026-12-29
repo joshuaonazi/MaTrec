@@ -28,6 +28,7 @@ export default function RequestCard({ r, lines = [], events = [], names, mats, h
           Technician: {nm(r.technician_id)}
           {r.requested_by !== r.technician_id && <> · Entered by helper {nm(r.requested_by)}</>}
         </div>
+        {r.worked_under_id && <div>Worked under the Praxedo account of: {nm(r.worked_under_id)}</div>}
         <div>Requested on {fmtTime(r.created_at)}</div>
         {r.decided_at && (
           <div>
