@@ -23,6 +23,8 @@ export const NAV = [
   { href: '/approvals', label: 'Approvals', roles: STORE },
   { href: '/approvals/returns', label: 'Return approvals', roles: STORE },
   { href: '/usage', label: 'Usage reports', roles: STORE },
+  { href: '/summary', label: 'Usage summary', roles: ROLES },
+  { href: '/reconciliation', label: 'Reconciliation', roles: STORE },
   { href: '/stock', label: 'Stock', roles: STORE },
   { href: '/stock/documents', label: 'Documents', roles: STORE },
   { href: '/materials', label: 'Materials', roles: STORE },
