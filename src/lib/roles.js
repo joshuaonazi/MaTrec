@@ -13,6 +13,7 @@ export const PERSON_LABEL = { staff: 'Staff', trainee: 'Trainee', freelancer: 'F
 
 const STORE = ['owner', 'admin', 'storekeeper', 'supervisor'];
 const FIELD = ['technician', 'helper'];
+const CHECKERS = ['owner', 'admin', 'storekeeper'];
 
 export const NAV = [
   { href: '/home', label: 'Home', roles: ROLES },
@@ -20,17 +21,21 @@ export const NAV = [
   { href: '/custody', label: 'My custody', roles: FIELD },
   { href: '/report', label: 'Daily report', roles: FIELD },
   { href: '/returns', label: 'Returns', roles: FIELD },
+  { href: '/count', label: 'Count', roles: FIELD },
   { href: '/approvals', label: 'Approvals', roles: STORE },
   { href: '/approvals/returns', label: 'Return approvals', roles: STORE },
   { href: '/usage', label: 'Usage reports', roles: STORE },
   { href: '/summary', label: 'Usage summary', roles: ROLES },
   { href: '/reconciliation', label: 'Reconciliation', roles: STORE },
+  { href: '/spotcheck', label: 'Spot check', roles: CHECKERS },
+  { href: '/variances', label: 'Variances', roles: ROLES },
   { href: '/stock', label: 'Stock', roles: STORE },
   { href: '/stock/documents', label: 'Documents', roles: STORE },
   { href: '/materials', label: 'Materials', roles: STORE },
   { href: '/suppliers', label: 'Suppliers', roles: STORE },
-  { href: '/lists', label: 'Setup lists', roles: ['owner', 'admin', 'storekeeper'] },
+  { href: '/lists', label: 'Setup lists', roles: CHECKERS },
   { href: '/admin/users', label: 'People', roles: ['owner', 'admin'] },
+  { href: '/admin/writeoffs', label: 'Write-off access', roles: ['owner'] },
   { href: '/settings', label: 'Settings', roles: ['owner', 'admin'] },
   { href: '/audit', label: 'Audit log', roles: ['owner', 'admin', 'supervisor'] },
 ];
