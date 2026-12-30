@@ -1,0 +1,39 @@
+name: Nightly database backup
+
+on:
+  schedule:
+    - cron: '0 23 * * *' # 00:00 in Lagos
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install Postgres 17 client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Dump the database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" --no-owner --no-privileges -n public -n auth -f backup.sql
+          test -s backup.sql
+
+      - name: Compress and encrypt
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          gzip backup.sql
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" \
+            --symmetric --cipher-algo AES256 -o "backup-$(date -u +%F).sql.gz.gpg" backup.sql.gz
+
+      - name: Keep for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-backup
+          path: backup-*.sql.gz.gpg
+          retention-days: 30

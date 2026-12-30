@@ -36,6 +36,7 @@ export const NAV = [
   { href: '/lists', label: 'Setup lists', roles: CHECKERS },
   { href: '/admin/users', label: 'People', roles: ['owner', 'admin'] },
   { href: '/admin/writeoffs', label: 'Write-off access', roles: ['owner'] },
+  { href: '/admin/backup', label: 'Backup', roles: ['owner'] },
   { href: '/settings', label: 'Settings', roles: ['owner', 'admin'] },
   { href: '/audit', label: 'Audit log', roles: ['owner', 'admin', 'supervisor'] },
 ];
