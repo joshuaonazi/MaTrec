@@ -3,6 +3,34 @@
 import { useState } from 'react';
 import { EVENT_LABEL, STATUS_CLS, STATUS_LABEL, fmtDay, fmtQty, fmtTime, refOf } from '@/lib/requestUi';
 
+const OLD_KEYS = ['old', 'old_qty', 'before', 'from', 'was', 'qty_before', 'previous'];
+const NEW_KEYS = ['new', 'new_qty', 'after', 'to', 'now', 'qty_after', 'qty'];
+const pick = (d, keys) => keys.find((k) => d[k] !== undefined && d[k] !== null);
+
+// turns one stored line of a history entry into readable text
+function lineText(d, m) {
+  const q = (v) => fmtQty(v, m);
+  if (d.approved !== undefined && d.requested !== undefined) {
+    const same = Number(d.approved) === Number(d.requested);
+    return {
+      text: same
+        ? `${q(d.requested)} (approved as requested)`
+        : `requested ${q(d.requested)} → approved ${q(d.approved)}`,
+      changed: !same,
+    };
+  }
+  const ok = pick(d, OLD_KEYS);
+  const nk = pick(d, NEW_KEYS);
+  if (ok && nk) return { text: `${q(d[ok])} → ${q(d[nk])}`, changed: Number(d[ok]) !== Number(d[nk]) };
+  if (ok) return { text: `${q(d[ok])} → removed`, changed: true };
+  if (nk) return { text: q(d[nk]), changed: false };
+  const rest = Object.entries(d)
+    .filter(([k, v]) => k !== 'material_id' && typeof v === 'number')
+    .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`)
+    .join(', ');
+  return { text: rest, changed: false };
+}
+
 export default function RequestCard({ r, lines = [], events = [], names, mats, hideLines, children }) {
   const [open, setOpen] = useState(false);
   const nm = (id) => (id ? names[id] || 'Unknown' : '');
@@ -80,12 +108,25 @@ export default function RequestCard({ r, lines = [], events = [], names, mats, h
         {open ? 'Hide history' : `Show history (${events.length})`}
       </button>
       {open && (
-        <ul className="mt-2 space-y-1 border-l-2 border-slate-100 pl-3 text-xs text-slate-600">
+        <ul className="mt-2 space-y-2 border-l-2 border-slate-100 pl-3 text-xs text-slate-600">
           {events.map((e) => (
             <li key={e.id}>
               <span className="font-medium">{EVENT_LABEL[e.event_type] || e.event_type}</span> · {nm(e.actor)} ·{' '}
               {fmtTime(e.created_at)}
               {e.note ? <> — {e.note}</> : null}
+              {Array.isArray(e.detail) && e.detail.length > 0 && (
+                <ul className="ml-3 mt-0.5 space-y-0.5">
+                  {e.detail.map((d, i) => {
+                    const m = mats[d.material_id];
+                    const t = lineText(d, m);
+                    return (
+                      <li key={i} className={t.changed ? 'text-amber-800' : 'text-slate-500'}>
+                        {(m || {}).name || 'Material'}: {t.text}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

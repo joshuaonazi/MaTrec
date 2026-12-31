@@ -4,38 +4,73 @@ import { useCallback, useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import { supabase } from '@/lib/supabase';
 import { btnGhostCls } from '@/components/ui';
+import { fmtTime } from '@/lib/requestUi';
 
 const PAGE = 100;
-const show = (v) => (v === null || v === undefined || v === '' ? '(empty)' : String(v));
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const HIDE = new Set(['id', 'company_id', 'updated_at', 'created_at']);
 
-function describe(r) {
-  const n = r.new_data || {};
-  const o = r.old_data || {};
-  const who = n.full_name || n.name || r.table_name;
-  if (r.action === 'insert') {
-    return r.table_name === 'profiles'
-      ? `Account created: ${n.full_name} (${n.email})`
-      : `Created in ${r.table_name}: ${who}`;
-  }
-  const changes = Object.keys(n)
-    .filter((k) => k !== 'updated_at' && JSON.stringify(n[k]) !== JSON.stringify(o[k]))
-    .map((k) => `${k}: ${show(o[k])} → ${show(n[k])}`);
-  return `${who}: ${changes.join('; ') || 'no visible change'}`;
+const words = (s) => String(s).replace(/_id$/, '').replace(/_/g, ' ');
+
+function makeShow(lookup) {
+  return function show(v) {
+    if (v === null || v === undefined || v === '') return '(empty)';
+    if (typeof v === 'boolean') return v ? 'yes' : 'no';
+    if (typeof v === 'object') return JSON.stringify(v);
+    if (typeof v === 'string' && UUID.test(v)) return lookup[v] || '(removed or unknown)';
+    if (typeof v === 'string' && ISO.test(v)) return fmtTime(v);
+    return String(v);
+  };
 }
 
-function when(t) {
-  return new Date(t).toLocaleString('en-GB', {
-    timeZone: 'Africa/Lagos',
-    dateStyle: 'medium',
-    timeStyle: 'medium',
-  });
+function describe(r, show) {
+  const n = r.new_data || {};
+  const o = r.old_data || {};
+  const label = words(r.table_name);
+  const who = n.full_name || n.name || null;
+
+  if (r.action === 'insert') {
+    if (r.table_name === 'profiles') return `Account created: ${n.full_name} (${n.email})`;
+    const facts = Object.keys(n)
+      .filter((k) => !HIDE.has(k) && n[k] !== null && n[k] !== '' && k !== 'name' && k !== 'full_name')
+      .slice(0, 5)
+      .map((k) => `${words(k)}: ${show(n[k])}`);
+    return `Created ${label}${who ? ': ' + who : ''}${facts.length ? ' (' + facts.join('; ') + ')' : ''}`;
+  }
+
+  const changes = Object.keys(n)
+    .filter((k) => !HIDE.has(k) && JSON.stringify(n[k]) !== JSON.stringify(o[k]))
+    .map((k) => `${words(k)}: ${show(o[k])} → ${show(n[k])}`);
+  return `${who ? who + ': ' : ''}${changes.join('; ') || 'no visible change'}`;
 }
 
 function AuditBody() {
   const [rows, setRows] = useState([]);
+  const [lookup, setLookup] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [more, setMore] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const pairs = await Promise.allSettled([
+        supabase.from('people_names').select('id, full_name'),
+        supabase.from('materials').select('id, name'),
+        supabase.from('categories').select('id, name'),
+        supabase.from('suppliers').select('id, name'),
+        supabase.from('warehouses').select('id, name'),
+      ]);
+      const map = {};
+      pairs.forEach((p, i) => {
+        if (p.status !== 'fulfilled' || p.value.error) return;
+        (p.value.data || []).forEach((x) => {
+          map[x.id] = i === 0 ? x.full_name : x.name;
+        });
+      });
+      setLookup(map);
+    })();
+  }, []);
 
   const load = useCallback(async (offset) => {
     const { data, error } = await supabase
@@ -58,12 +93,14 @@ function AuditBody() {
   if (loading) return <p className="text-slate-500">Loading…</p>;
   if (error) return <p className="text-red-600">{error}</p>;
 
+  const show = makeShow(lookup);
+
   return (
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold">Audit log</h1>
         <p className="text-sm text-slate-500">
-          Every change, newest first. Times are in Nigerian time. Entries cannot be edited or deleted.
+          Every change, newest first. Times follow your company&apos;s time zone. Entries cannot be edited or deleted.
         </p>
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -79,10 +116,10 @@ function AuditBody() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="border-t border-slate-100 align-top">
-                <td className="whitespace-nowrap px-4 py-2">{when(r.at)}</td>
+                <td className="whitespace-nowrap px-4 py-2">{fmtTime(r.at)}</td>
                 <td className="px-4 py-2">{r.actor_name || '—'}</td>
-                <td className="px-4 py-2">{r.table_name} · {r.action}</td>
-                <td className="px-4 py-2 text-slate-600">{describe(r)}</td>
+                <td className="px-4 py-2">{words(r.table_name)} · {r.action}</td>
+                <td className="px-4 py-2 text-slate-600">{describe(r, show)}</td>
               </tr>
             ))}
             {rows.length === 0 && (

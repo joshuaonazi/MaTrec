@@ -5,8 +5,18 @@ import { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/components/AuthProvider';
 import Avatar from '@/components/Avatar';
+import { ReminderBanners, useReminders } from '@/components/Reminders';
 import { Spinner, btnGhostCls } from '@/components/ui';
 import { ROLE_LABEL, NAV, accessState } from '@/lib/roles';
+
+function ShellReminders() {
+  const { data, reload } = useReminders();
+  return (
+    <div className="mb-4 empty:hidden">
+      <ReminderBanners data={data} reload={reload} compact />
+    </div>
+  );
+}
 
 export default function AppShell({ allow, children }) {
   const { session, profile, loading, signOut } = useAuth();
@@ -82,6 +92,7 @@ export default function AppShell({ allow, children }) {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6">
+        {allowed && pathname !== '/home' && <ShellReminders />}
         {allowed ? (
           children
         ) : (

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
+import MaterialImage from '@/components/MaterialImage';
 import { useAuth } from '@/components/AuthProvider';
 import { supabase } from '@/lib/supabase';
 import { Field, inputCls, btnCls, btnGhostCls, friendlyError } from '@/components/ui';
@@ -52,10 +53,35 @@ function build(d) {
   return { row };
 }
 
+// centre-crop to a square and shrink to 600x600 JPEG
+function shrink(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const c = document.createElement('canvas');
+      c.width = 600;
+      c.height = 600;
+      c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 600, 600);
+      URL.revokeObjectURL(url);
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not process the picture.'))), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('That file is not a picture we can read.'));
+    };
+    img.src = url;
+  });
+}
+
 function MaterialForm({ initial, categories, suppliers, onDone, onCancel }) {
   const { profile } = useAuth();
   const isNew = !initial.id;
   const [d, setD] = useState(toForm(initial));
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState('');
+  const [removeImg, setRemoveImg] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -63,23 +89,102 @@ function MaterialForm({ initial, categories, suppliers, onDone, onCancel }) {
   const catOptions = categories.filter((c) => c.is_active || c.id === d.category_id);
   const supOptions = suppliers.filter((s) => s.is_active || s.id === d.default_supplier_id);
 
+  function pick(e) {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (!f.type.startsWith('image/')) return setError('Please choose a picture file.');
+    if (f.size > 15 * 1024 * 1024) return setError('That picture is too large. Choose one under 15 MB.');
+    setError('');
+    setFile(f);
+    setRemoveImg(false);
+    setPreview(URL.createObjectURL(f));
+  }
+
   async function save(e) {
     e.preventDefault();
     setError('');
     const { row, error: msg } = build(d);
     if (msg) return setError(msg);
     setBusy(true);
-    const { error } = isNew
-      ? await supabase.from('materials').insert({ ...row, company_id: profile.company_id })
-      : await supabase.from('materials').update(row).eq('id', initial.id);
+
+    let id = initial.id;
+    if (isNew) {
+      const r = await supabase
+        .from('materials')
+        .insert({ ...row, company_id: profile.company_id })
+        .select('id')
+        .single();
+      if (r.error) {
+        setBusy(false);
+        return setError(friendlyError(r.error));
+      }
+      id = r.data.id;
+    } else {
+      const r = await supabase.from('materials').update(row).eq('id', id);
+      if (r.error) {
+        setBusy(false);
+        return setError(friendlyError(r.error));
+      }
+    }
+
+    if (file || removeImg) {
+      try {
+        let image_path = null;
+        if (file) {
+          const blob = await shrink(file);
+          image_path = `${profile.company_id}/${id}-${Date.now()}.jpg`;
+          const up = await supabase.storage
+            .from('material-images')
+            .upload(image_path, blob, { contentType: 'image/jpeg' });
+          if (up.error) throw up.error;
+        }
+        const u = await supabase.from('materials').update({ image_path }).eq('id', id);
+        if (u.error) throw u.error;
+        if (initial.image_path) await supabase.storage.from('material-images').remove([initial.image_path]);
+      } catch (err) {
+        setBusy(false);
+        return setError('The material was saved, but the picture failed: ' + friendlyError(err));
+      }
+    }
+
     setBusy(false);
-    if (error) return setError(friendlyError(error));
     onDone();
   }
+
+  const showingPath = removeImg || file ? null : initial.image_path;
 
   return (
     <form onSubmit={save} className="rounded-xl border border-blue-200 bg-white p-4">
       <h2 className="mb-3 font-medium">{isNew ? 'Add a material' : `Edit ${initial.name}`}</h2>
+
+      <div className="mb-4 flex flex-wrap items-center gap-4">
+        {preview && !removeImg ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={preview} alt="" style={{ width: 80, height: 80 }} className="rounded-lg object-cover" />
+        ) : (
+          <MaterialImage path={showingPath} name={d.name} size={80} />
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <label className={btnGhostCls + ' cursor-pointer'}>
+            {initial.image_path || file ? 'Change picture' : 'Add picture'}
+            <input type="file" accept="image/*" className="hidden" onChange={pick} />
+          </label>
+          {(initial.image_path || file) && !removeImg && (
+            <button
+              type="button"
+              className={btnGhostCls}
+              onClick={() => {
+                setFile(null);
+                setPreview('');
+                setRemoveImg(true);
+              }}
+            >
+              Remove picture
+            </button>
+          )}
+        </div>
+      </div>
+
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Material name *"><input className={inputCls} value={d.name} onChange={set('name')} /></Field>
         <Field label="Code (optional)"><input className={inputCls} value={d.code} onChange={set('code')} /></Field>
@@ -235,8 +340,13 @@ function MaterialsBody() {
             {shown.map((m) => (
               <tr key={m.id} className="border-t border-slate-100 align-top">
                 <td className="px-4 py-2">
-                  <div className="font-medium">{m.name}</div>
-                  {m.code && <div className="text-xs text-slate-500">{m.code}</div>}
+                  <div className="flex items-center gap-3">
+                    <MaterialImage path={m.image_path} name={m.name} size={44} />
+                    <div>
+                      <div className="font-medium">{m.name}</div>
+                      {m.code && <div className="text-xs text-slate-500">{m.code}</div>}
+                    </div>
+                  </div>
                 </td>
                 <td className="px-4 py-2 text-slate-600">{catName[m.category_id] || '—'}</td>
                 <td className="px-4 py-2 text-slate-600">

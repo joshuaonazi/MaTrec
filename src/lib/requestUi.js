@@ -4,6 +4,22 @@ export const db = supabase;
 
 const n = (x) => String(Number(Number(x).toFixed(3)));
 
+// ---- company time zone (set from Settings and refreshed on Home) ----
+const DEFAULT_TZ = 'Africa/Lagos';
+
+export function getTimezone() {
+  try {
+    if (typeof window !== 'undefined') return window.localStorage.getItem('mp_tz') || DEFAULT_TZ;
+  } catch {}
+  return DEFAULT_TZ;
+}
+
+export function setTimezone(z) {
+  try {
+    if (z && typeof window !== 'undefined') window.localStorage.setItem('mp_tz', z);
+  } catch {}
+}
+
 export const refOf = (id) => 'REQ-' + String(id).slice(0, 6).toUpperCase();
 
 // "3 Pack + 5 pcs (65 pcs)"
@@ -42,7 +58,7 @@ export function lineQty(l, m) {
 export function fmtTime(ts) {
   if (!ts) return '';
   return new Date(ts).toLocaleString('en-GB', {
-    timeZone: 'Africa/Lagos',
+    timeZone: getTimezone(),
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -62,9 +78,11 @@ export function fmtDay(d) {
   });
 }
 
+// today's date in the COMPANY's time zone (name kept so existing pages keep working)
 export function todayLagos() {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+  return new Date().toLocaleDateString('en-CA', { timeZone: getTimezone() });
 }
+export const todayLocal = todayLagos;
 
 export function addDays(dateStr, days) {
   const d = new Date(dateStr + 'T12:00:00Z');
