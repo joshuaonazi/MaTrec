@@ -7,7 +7,7 @@ const OLD_KEYS = ['old', 'old_qty', 'before', 'from', 'was', 'qty_before', 'prev
 const NEW_KEYS = ['new', 'new_qty', 'after', 'to', 'now', 'qty_after', 'qty'];
 const pick = (d, keys) => keys.find((k) => d[k] !== undefined && d[k] !== null);
 
-// turns one stored line of a history entry into readable text
+// one stored line of a "created" or "validated" entry
 function lineText(d, m) {
   const q = (v) => fmtQty(v, m);
   if (d.approved !== undefined && d.requested !== undefined) {
@@ -29,6 +29,46 @@ function lineText(d, m) {
     .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`)
     .join(', ');
   return { text: rest, changed: false };
+}
+
+// an "amended" entry: {before:[...], after:[...], old_start, new_start, old_end, new_end}
+function changeLines(d, mats) {
+  const before = Array.isArray(d.before) ? d.before : [];
+  const after = Array.isArray(d.after) ? d.after : [];
+  const ids = [...new Set([...before.map((x) => x.material_id), ...after.map((x) => x.material_id)])];
+  const out = [];
+  ids.forEach((id) => {
+    const b = before.find((x) => x.material_id === id);
+    const a = after.find((x) => x.material_id === id);
+    const m = mats[id];
+    const name = (m || {}).name || 'Material';
+    if (b && a) {
+      if (Number(b.qty) !== Number(a.qty))
+        out.push({ text: `${name}: ${fmtQty(b.qty, m)} → ${fmtQty(a.qty, m)}`, changed: true });
+    } else if (a) out.push({ text: `${name}: added ${fmtQty(a.qty, m)}`, changed: true });
+    else if (b) out.push({ text: `${name}: removed (was ${fmtQty(b.qty, m)})`, changed: true });
+  });
+  if (d.old_start && d.new_start && (d.old_start !== d.new_start || d.old_end !== d.new_end)) {
+    out.push({
+      text: `Period: ${fmtDay(d.old_start)} → ${fmtDay(d.old_end)} became ${fmtDay(d.new_start)} → ${fmtDay(d.new_end)}`,
+      changed: true,
+    });
+  }
+  if (out.length === 0) out.push({ text: 'No quantity or date change', changed: false });
+  return out;
+}
+
+function detailRows(e, mats) {
+  const d = e.detail;
+  if (Array.isArray(d)) {
+    return d.map((x) => {
+      const m = mats[x.material_id];
+      const t = lineText(x, m);
+      return { text: `${(m || {}).name || 'Material'}: ${t.text}`, changed: t.changed };
+    });
+  }
+  if (d && (d.before || d.after)) return changeLines(d, mats);
+  return [];
 }
 
 export default function RequestCard({ r, lines = [], events = [], names, mats, hideLines, children }) {
@@ -109,26 +149,25 @@ export default function RequestCard({ r, lines = [], events = [], names, mats, h
       </button>
       {open && (
         <ul className="mt-2 space-y-2 border-l-2 border-slate-100 pl-3 text-xs text-slate-600">
-          {events.map((e) => (
-            <li key={e.id}>
-              <span className="font-medium">{EVENT_LABEL[e.event_type] || e.event_type}</span> · {nm(e.actor)} ·{' '}
-              {fmtTime(e.created_at)}
-              {e.note ? <> — {e.note}</> : null}
-              {Array.isArray(e.detail) && e.detail.length > 0 && (
-                <ul className="ml-3 mt-0.5 space-y-0.5">
-                  {e.detail.map((d, i) => {
-                    const m = mats[d.material_id];
-                    const t = lineText(d, m);
-                    return (
+          {events.map((e) => {
+            const rows = detailRows(e, mats);
+            return (
+              <li key={e.id}>
+                <span className="font-medium">{EVENT_LABEL[e.event_type] || e.event_type}</span> · {nm(e.actor)} ·{' '}
+                {fmtTime(e.created_at)}
+                {e.note ? <> — {e.note}</> : null}
+                {rows.length > 0 && (
+                  <ul className="ml-3 mt-0.5 space-y-0.5">
+                    {rows.map((t, i) => (
                       <li key={i} className={t.changed ? 'text-amber-800' : 'text-slate-500'}>
-                        {(m || {}).name || 'Material'}: {t.text}
+                        {t.text}
                       </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </li>
-          ))}
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

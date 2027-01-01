@@ -35,7 +35,7 @@ function describe(r, show) {
     const facts = Object.keys(n)
       .filter((k) => !HIDE.has(k) && n[k] !== null && n[k] !== '' && k !== 'name' && k !== 'full_name')
       .slice(0, 5)
-      .map((k) => `${words(k)}: ${show(n[k])}`);
+      .map((k) => (k === 'image_path' ? 'picture changed' : `${words(k)}: ${show(o[k])} → ${show(n[k])}`));
     return `Created ${label}${who ? ': ' + who : ''}${facts.length ? ' (' + facts.join('; ') + ')' : ''}`;
   }
 
